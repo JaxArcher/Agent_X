@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+build/
+dist/
+*.egg-info/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment
+.env
+
+# Data
+data/axc_memory/chroma/*
+data/axc_logs/*.log
+data/axc_projects/*/
+
+# Keep structure but ignore contents
+!data/axc_memory/.gitkeep
+!data/axc_logs/.gitkeep
+!data/axc_projects/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Temp files
+*.tmp
+*.temp
+temp_*.py
