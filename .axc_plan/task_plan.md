@@ -1,0 +1,112 @@
+# Agent X Coder - Build Plan
+
+## Goal
+Build a fully autonomous AI development agent that coordinates multiple cloud LLMs to write, review, test, and deliver production-quality code.
+
+## Phases
+
+### Phase 0: Planning Setup ✓
+- [x] Create .axc_plan/ directory
+- [x] Create task_plan.md
+- [x] Create findings.md
+- [x] Create progress.md
+- **Status:** complete
+
+### Phase 1: Foundation
+- [ ] Set up project structure
+- [ ] Create basic GUI (CustomTkinter)
+- [ ] Implement single LLM connection (Claude)
+- [ ] Build orchestrator skeleton
+- [ ] Create main entry point
+- **Status:** pending
+
+### Phase 2: Memory System
+- [ ] Implement ChromaDB episodic memory
+- [ ] Create SQLite semantic memory schema
+- [ ] Build LangGraph state machine
+- [ ] Implement Memory Manager
+- [ ] Test memory persistence
+- **Status:** pending
+
+### Phase 3: Multi-CLE Coordination
+- [ ] Build CLE Coordinator with all API clients
+- [ ] Implement QC workflow (2-CLE review)
+- [ ] Add rate limit handling
+- [ ] Create response parsing
+- [ ] Test multi-CLE task assignment
+- **Status:** pending
+
+### Phase 4: PC Control & Safety
+- [ ] Design permission system
+- [ ] Implement file operations (whitelisted paths)
+- [ ] Add terminal command execution (whitelist)
+- [ ] Create action logging
+- [ ] Implement kill switch
+- **Status:** pending
+
+### Phase 5: Git Integration
+- [ ] Build GitPython wrapper
+- [ ] Implement auto-commit logic
+- [ ] Add rollback capability
+- [ ] Test GitHub integration
+- **Status:** pending
+
+### Phase 6: Voice Interface
+- [ ] Integrate OpenAI TTS (onyx voice)
+- [ ] Implement Whisper STT
+- [ ] Build barge-in system
+- [ ] Add smart speak filtering (no code reading)
+- [ ] Test voice loop
+- **Status:** pending
+
+### Phase 7: Multi-Project Management
+- [ ] Create project registry (SQLite)
+- [ ] Implement per-project naming conventions
+- [ ] Build naming enforcer
+- [ ] Add component tracking
+- [ ] Test project switching
+- **Status:** pending
+
+### Phase 8: Automated Testing
+- [ ] Build test runner
+- [ ] Add static analysis (pylint)
+- [ ] Implement import validation
+- [ ] Integrate pytest
+- [ ] Create fix-retry loop
+- **Status:** pending
+
+### Phase 9: Planning-with-Files Integration
+- [ ] Implement axc_planner.py
+- [ ] Create project-level planning templates
+- [ ] Add CLE instruction generation
+- [ ] Test planning workflow
+- **Status:** pending
+
+## Key Technical Decisions
+
+| Decision | Rationale | Timestamp |
+|----------|-----------|-----------|
+| Use planning-with-files pattern | Prevents goal drift in long builds, enables recovery | 2026-02-08T00:00:00Z |
+| Single comprehensive guide | Easier for Antigravity to reference, all code in one place | 2026-02-08T00:00:00Z |
+| CustomTkinter for GUI | Modern, easy to use, cross-platform | 2026-02-08T00:00:00Z |
+| OpenAI TTS (onyx voice) | Already have API access, good quality, streaming support | 2026-02-08T00:00:00Z |
+| API-based CLEs vs CLI | More reliable, better error handling, no subprocess issues | 2026-02-08T00:00:00Z |
+
+## Errors Encountered
+
+| Error | Phase | Solution Attempted | Resolved? |
+|-------|-------|-------------------|-----------|
+| (none yet) | - | - | - |
+
+## Build Progress
+
+**Currently in Phase 0** - Setting up planning files
+
+## Rules for This Build
+
+1. **ALWAYS read task_plan.md before starting a new phase**
+2. **UPDATE progress.md after creating each file**
+3. **LOG all errors immediately in this file**
+4. **COMMIT to git after completing each phase**
+5. **TEST each phase before moving to the next**
+6. **NEVER skip completion criteria verification**
