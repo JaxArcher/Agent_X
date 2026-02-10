@@ -58,6 +58,10 @@ class AXCOrchestrator:
         from src.axc_naming_enforcer import AXCNamingEnforcer
         self.naming_enforcer = AXCNamingEnforcer(self.memory_manager)
             
+        # Initialize test runner (Phase 8)
+        from src.axc_test_runner import AXCTestRunner
+        self.test_runner = AXCTestRunner(config)
+
         # Components will be initialized in later phases
 
         # self.git_manager = None      # Phase 5 (Implemented)
@@ -449,6 +453,76 @@ class AXCOrchestrator:
             self.current_project = project_name
             return True
         return False
+    
+    def run_tests(self, target_path: str = None) -> dict:
+        """
+        Run automated tests and analysis
+        
+        Args:
+            target_path: Optional path to specific test file or directory
+            
+        Returns:
+            Dict with test results and static analysis scores
+        """
+        
+        results = {
+            'success': False,
+            'pytest': None,
+            'pylint': None,
+            'import_check': None
+        }
+        
+        print(f"🧪 Running tests on {target_path or 'all discovered tests'}...")
+        
+        # 1. Run pytest
+        pytest_res = self.test_runner.run_pytest(target_path)
+        results['pytest'] = pytest_res
+        
+        if not pytest_res['success']:
+            print(f"❌ Tests failed: {pytest_res.get('summary')}")
+        else:
+            print(f"✅ Tests passed: {pytest_res.get('summary')}")
+            
+        # 2. Run pylint (if target is specific file/dir)
+        # If target_path is None, linting everything might be too slow/noisy
+        # So maybe default to src/ if None?
+        lint_target = target_path if target_path else "src"
+        
+        print(f"🔍 Running static analysis on {lint_target}...")
+        pylint_res = self.test_runner.run_pylint(lint_target)
+        results['pylint'] = pylint_res
+        
+        score = pylint_res.get('score', 0)
+        print(f"📊 Code quality score: {score:.2f}/10")
+        
+        # 3. Import validation (if specific file)
+        if target_path and target_path.endswith('.py'):
+            print(f"📦 Validating imports for {target_path}...")
+            import_res = self.test_runner.validate_imports(target_path)
+            results['import_check'] = import_res
+            if not import_res['success']:
+                print(f"❌ Import error: {import_res.get('error')}")
+        
+        # Overall success: Tests passed + adequate score?
+        # For now, just based on tests
+        results['success'] = pytest_res['success']
+        
+        # Log to memory? (Phase 8 enhancement)
+        if self.current_project:
+            project_id = self.memory_manager.get_project(self.current_project)['id']
+            self.memory_manager.log_action(
+                action_type='test_run',
+                target=target_path or 'project',
+                success=results['success'],
+                project_id=project_id,
+                metadata={
+                    'pytest_summary': pytest_res.get('summary'),
+                    'pylint_score': score
+                }
+            )
+            
+        return results
+
     def write_code_to_files(self, files: dict, project_path: str) -> dict:
         """
         Write generated code files to disk
