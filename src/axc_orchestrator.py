@@ -37,11 +37,16 @@ class AXCOrchestrator:
         from src.axc_cle_coordinator import AXCCLECoordinator, Task
         self.cle_coordinator = AXCCLECoordinator(config)
         
+        # Initialize PC controller (Phase 4)
+        from src.axc_pc_control import AXCPCController
+        self.config['permissions_path'] = 'config/axc_config_permissions.json'
+        self.pc_controller = AXCPCController(config, self.memory_manager)
+        
         # Components will be initialized in later phases
         # self.cle_coordinator = None  # Phase 3 (Implemented)
 
         # self.memory_manager = None   # Phase 2 (Implemented)
-        self.pc_controller = None    # Phase 4
+        # self.pc_controller = None    # Phase 4 (Implemented)
         self.git_manager = None      # Phase 5
         self.voice_handler = None    # Phase 6
         self.planner = None          # Phase 9
@@ -235,11 +240,22 @@ class AXCOrchestrator:
     def emergency_stop(self):
         """Kill switch - stop all operations"""
         self.is_stopped = True
-        # In later phases: stop all CLEs, voice, etc.
+        
+        # Stop PC controller (Phase 4)
+        if self.pc_controller:
+            self.pc_controller.emergency_stop()
+            
+        print("⏹ All operations stopped")
     
     def resume_operations(self):
         """Resume after kill switch"""
         self.is_stopped = False
+        
+        # Resume PC controller (Phase 4)
+        if self.pc_controller:
+            self.pc_controller.resume_operations()
+            
+        print("▶ Operations resumed")
     
     def change_llm(self, llm_name: str):
         """
@@ -256,3 +272,40 @@ class AXCOrchestrator:
         Will be implemented in Phase 7
         """
         self.current_project = project_name
+    def write_code_to_files(self, files: dict, project_path: str) -> dict:
+        """
+        Write generated code files to disk
+        
+        Args:
+            files: Dictionary of filename -> code
+            project_path: Base path for project
+            
+        Returns:
+            Result dictionary
+        """
+        
+        results = {
+            'success': True,
+            'files_written': [],
+            'errors': []
+        }
+        
+        for filename, code in files.items():
+            filepath = os.path.join(project_path, filename)
+            
+            result = self.pc_controller.execute_file_operation(
+                'create',
+                filepath,
+                code
+            )
+            
+            if result['success']:
+                results['files_written'].append(filepath)
+            else:
+                results['success'] = False
+                results['errors'].append({
+                    'file': filename,
+                    'error': result.get('error', 'Unknown error')
+                })
+        
+        return results

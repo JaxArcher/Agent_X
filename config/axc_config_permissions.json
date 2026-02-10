@@ -1,0 +1,78 @@
+{
+    "file_operations": {
+        "allowed_paths": [
+            "data/axc_projects/**",
+            "data/axc_memory/**",
+            "data/axc_logs/**"
+        ],
+        "blocked_paths": [
+            "/System/**",
+            "/Windows/**",
+            "C:\\Windows\\**",
+            "C:\\Program Files\\**",
+            "~/.ssh/**",
+            "~/.aws/**",
+            "~/.config/**",
+            "/etc/**",
+            "/bin/**",
+            "/usr/**"
+        ],
+        "allowed_operations": [
+            "read",
+            "write",
+            "create",
+            "list"
+        ],
+        "restricted_operations": {
+            "delete": "requires_approval",
+            "rename": "requires_approval"
+        }
+    },
+    "terminal_commands": {
+        "whitelist": [
+            "git add *",
+            "git commit *",
+            "git status",
+            "git log",
+            "git diff",
+            "git checkout *",
+            "docker ps",
+            "docker images",
+            "docker build *",
+            "docker run *",
+            "python *.py",
+            "python -m *",
+            "pip install *",
+            "pip list",
+            "cd *",
+            "ls",
+            "ls *",
+            "dir",
+            "dir *",
+            "cat *",
+            "type *",
+            "mkdir *",
+            "pwd",
+            "echo *"
+        ],
+        "blacklist": [
+            "rm -rf *",
+            "rm -rf /",
+            "del /f *",
+            "format *",
+            "sudo *",
+            "chmod 777 *",
+            "dd if=*",
+            "mkfs.*",
+            "curl * | bash",
+            "wget * | bash",
+            "> /dev/*"
+        ]
+    },
+    "approval_required": [
+        "install_software",
+        "modify_system_files",
+        "network_requests",
+        "delete_operations"
+    ]
+}
