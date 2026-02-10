@@ -44,10 +44,24 @@ def main():
     print(f"✓ GUI initialized")
     
     # Connect orchestrator to GUI
+    # Connect orchestrator to GUI
     gui.on_send_message = lambda msg: handle_message(msg, orchestrator, gui)
     gui.on_kill_switch = orchestrator.emergency_stop
     gui.on_llm_change = orchestrator.change_llm
-    gui.on_project_change = orchestrator.change_project
+    
+    # Wrap project change to provide feedback
+    def on_project_switch(name):
+        if orchestrator.change_project(name):
+            gui.add_system_message(f"Switched to project: {name}")
+            
+    gui.on_project_change = on_project_switch
+    gui.on_create_project = orchestrator.create_project
+    
+    # Load existing projects
+    projects = orchestrator.get_all_projects()
+    if projects:
+        project_names = [p['project_name'] for p in projects]
+        gui.project_dropdown.configure(values=project_names)
     
     if config.get('voice', {}).get('enabled', False):
         # Connect voice callbacks

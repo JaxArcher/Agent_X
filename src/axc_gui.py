@@ -29,6 +29,7 @@ class AXCGui:
         self.on_kill_switch: Optional[Callable] = None
         self.on_llm_change: Optional[Callable] = None
         self.on_project_change: Optional[Callable] = None
+        self.on_create_project: Optional[Callable] = None
         
         self._initialize_window()
         
@@ -232,8 +233,45 @@ class AXCGui:
     
     def _on_new_project(self):
         """Handle new project button"""
-        # This will be implemented in Phase 7
-        self.add_system_message("New project creation will be available in Phase 7")
+        dialog = ctk.CTkInputDialog(
+            text="Enter Project Name:",
+            title="New Project"
+        )
+        project_name = dialog.get_input()
+        
+        if project_name:
+            # Ask for description
+            desc_dialog = ctk.CTkInputDialog(
+                text="Enter Project Description (optional):",
+                title="Project Description"
+            )
+            description = desc_dialog.get_input() or ""
+            
+            if self.on_create_project:
+                self.set_status("Creating project...", "yellow")
+                result = self.on_create_project(project_name, description)
+                
+                if result.get('success'):
+                    self.add_system_message(f"✅ Project '{project_name}' created successfully")
+                    self.set_status("Project Created", "green")
+                    
+                    # Update dropdown
+                    current_values = list(self.project_dropdown.cget("values"))
+                    if "No Project" in current_values and len(current_values) == 1:
+                        current_values = []
+                    
+                    if project_name not in current_values:
+                        current_values.append(project_name)
+                        self.project_dropdown.configure(values=current_values)
+                    
+                    self.project_dropdown.set(project_name)
+                    
+                    # Trigger change
+                    self._on_project_changed(project_name)
+                    
+                else:
+                    self.add_system_message(f"❌ Failed to create project: {result.get('error')}")
+                    self.set_status("Error", "red")
     
     def add_to_transcript(self, speaker: str, message: str):
         """Add message to transcript"""

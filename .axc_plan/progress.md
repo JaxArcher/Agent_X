@@ -15,6 +15,17 @@
 - [x] Initialized git repository
 - **Completion Time:** [timestamp when you finish Phase 0]
 
+### Phase 7: Multi-Project Management
+- [x] Implemented `AXCNamingEnforcer` to validate project naming conventions
+- [x] Added `create_project`, `switch_project` to Orchestrator
+- [x] Updated GUI with "+ New Project" dialog and project switching dropdown
+- [x] Fixed `AXCNamingEnforcer` casing logic bug
+- [x] Verified project creation and naming enforcement with `test_project_management.py`
+- **Completion Time:** 2026-02-09T04:30:00-08:00
+
+### Phase 8: Automated Testing
+- [ ] (Actions will be logged as you work)e (src, config, data, templates)
+
 ### Phase 1: Foundation
 - [x] Created project structure (src, config, data, templates)
 - [x] Created requirements.txt and .env.template

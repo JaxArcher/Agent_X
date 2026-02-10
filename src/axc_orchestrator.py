@@ -54,6 +54,10 @@ class AXCOrchestrator:
         else:
             self.voice_handler = None
             
+        # Initialize naming enforcer (Phase 7)
+        from src.axc_naming_enforcer import AXCNamingEnforcer
+        self.naming_enforcer = AXCNamingEnforcer(self.memory_manager)
+            
         # Components will be initialized in later phases
 
         # self.git_manager = None      # Phase 5 (Implemented)
@@ -267,8 +271,7 @@ class AXCOrchestrator:
             project_id=project['id']
         )
         
-            'concerns': concerns
-        }
+
         
         # Write files to disk and auto-commit
         if result.success and result.files:
@@ -351,12 +354,101 @@ class AXCOrchestrator:
         # Will be implemented in Phase 3
         pass
     
-    def change_project(self, project_name: str):
+    def create_project(self, project_name: str, description: str = "") -> dict:
+        """
+        Create new project with naming conventions
+        
+        Returns:
+            Result dictionary
+        """
+        import re
+        
+        # Generate naming prefix from project name
+        # e.g., "AI Assistant" -> "ai_assistant"
+        naming_prefix = project_name.lower().replace(' ', '_').replace('-', '_')
+        naming_prefix = re.sub(r'[^a-z0-9_]', '', naming_prefix)
+        
+        try:
+            # Create project in memory
+            project_id = self.memory_manager.create_project(
+                project_name,
+                naming_prefix,
+                description
+            )
+            
+            project = self.memory_manager.get_project(project_name)
+            project_path = project['project_path']
+            
+            # Ensure path is absolute
+            if not os.path.isabs(project_path):
+                project_path = os.path.abspath(project_path)
+            
+            # Create root dir
+            if not os.path.exists(project_path):
+                os.makedirs(project_path)
+            
+            # Create __init__.py
+            result = self.pc_controller.execute_file_operation(
+                'create',
+                os.path.join(project_path, '__init__.py'),
+                f'"""\n{project_name}\n{description}\n"""\n'
+            )
+            
+            if not result['success']:
+                return {
+                    'success': False,
+                    'error': result['error']
+                }
+            
+            # Initialize git repo
+            self.git_manager.init_project_repo(project_path, project_name)
+            
+            # Add default naming conventions
+            conventions = [
+                ('module', f'{naming_prefix}_{{feature}}.py', f'{naming_prefix}_core.py'),
+                ('class', f'{naming_prefix.upper()}{{Feature}}', f'{naming_prefix.upper()}Handler'),
+                ('function', f'{naming_prefix}_{{action}}()', f'{naming_prefix}_process()'),
+                ('config', f'{naming_prefix}_config.json', f'{naming_prefix}_config.json'),
+            ]
+            
+            for element_type, pattern, example in conventions:
+                self.memory_manager.add_naming_convention(
+                    project_id,
+                    element_type,
+                    pattern,
+                    example
+                )
+            
+            # Set as current project
+            self.current_project = project_name
+            
+            return {
+                'success': True,
+                'project_id': project_id,
+                'project_name': project_name,
+                'naming_prefix': naming_prefix,
+                'project_path': project_path
+            }
+            
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e)
+            }
+
+    def get_all_projects(self) -> list:
+        """Get list of all projects"""
+        return self.memory_manager.get_all_projects()
+
+    def change_project(self, project_name: str) -> bool:
         """
         Switch to different project
-        Will be implemented in Phase 7
         """
-        self.current_project = project_name
+        project = self.memory_manager.get_project(project_name)
+        if project:
+            self.current_project = project_name
+            return True
+        return False
     def write_code_to_files(self, files: dict, project_path: str) -> dict:
         """
         Write generated code files to disk
