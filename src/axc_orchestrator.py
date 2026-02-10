@@ -42,8 +42,12 @@ class AXCOrchestrator:
         self.config['permissions_path'] = 'config/axc_config_permissions.json'
         self.pc_controller = AXCPCController(config, self.memory_manager)
         
+        # Initialize git manager (Phase 5)
+        from src.axc_git import AXCGitManager
+        self.git_manager = AXCGitManager(config)
+        
         # Components will be initialized in later phases
-        # self.cle_coordinator = None  # Phase 3 (Implemented)
+        # self.git_manager = None      # Phase 5 (Implemented)
 
         # self.memory_manager = None   # Phase 2 (Implemented)
         # self.pc_controller = None    # Phase 4 (Implemented)
@@ -217,24 +221,59 @@ class AXCOrchestrator:
             project_id=project['id']
         )
         
-        return {
-            'success': True,
-            'files': result.files,
-            'explanation': result.explanation,
-            'dependencies': result.dependencies,
-            'cle_used': cle['name'],
-            'reviews': [
-                {
-                    'reviewer': r.reviewer,
-                    'score': r.score,
-                    'status': r.status,
-                    'issues': r.issues
-                }
-                for r in reviews
-            ],
-            'qc_decision': decision,
-            'qc_score': avg_score,
             'concerns': concerns
+        }
+        
+        # Write files to disk and auto-commit
+        if result.success and result.files:
+            # Write files
+            write_result = self.write_code_to_files(
+                result.files,
+                project['project_path']
+            )
+            
+            if write_result['success']:
+                # Auto-commit changes
+                commit_hash = self.git_manager.auto_commit_changes(
+                    project['project_path'],
+                    f"Implement {description}",
+                    cle_name=result.cle_used if hasattr(result, 'cle_used') else cle['name'],
+                    files=write_result['files_written']
+                )
+                
+                # Add commit info to result
+                # We can't easily modify the dict literal above, so let's reconstruct return
+                return {
+                    'success': True,
+                    'files': result.files,
+                    'explanation': result.explanation,
+                    'dependencies': result.dependencies,
+                    'cle_used': cle['name'],
+                    'reviews': [
+                        {
+                            'reviewer': r.reviewer,
+                            'score': r.score,
+                            'status': r.status,
+                            'issues': r.issues
+                        }
+                        for r in reviews
+                    ],
+                    'qc_decision': decision,
+                    'qc_score': avg_score,
+                    'concerns': concerns,
+                    'files_written': write_result['files_written'],
+                    'commit_hash': commit_hash
+                }
+            else:
+                return {
+                    'success': False,
+                    'error': f"Failed to write files: {write_result['errors']}",
+                    'cle_used': cle['name']
+                }
+
+        return {
+             'success': False,
+             'error': 'No files generated'
         }
     
     def emergency_stop(self):
