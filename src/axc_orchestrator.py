@@ -46,7 +46,16 @@ class AXCOrchestrator:
         from src.axc_git import AXCGitManager
         self.git_manager = AXCGitManager(config)
         
+        # Initialize voice handler (Phase 6)
+        if config.get('voice', {}).get('enabled', False):
+            from src.axc_voice import AXCVoiceHandler
+            self.voice_handler = AXCVoiceHandler(config)
+            self.voice_handler.on_speech_detected = self.handle_voice_input
+        else:
+            self.voice_handler = None
+            
         # Components will be initialized in later phases
+
         # self.git_manager = None      # Phase 5 (Implemented)
 
         # self.memory_manager = None   # Phase 2 (Implemented)
@@ -55,12 +64,40 @@ class AXCOrchestrator:
         self.voice_handler = None    # Phase 6
         self.planner = None          # Phase 9
         self.tester = None           # Phase 8
-    
-    def process_user_message(self, message: str) -> str:
+        self.last_voice_input = None
+
+    def handle_voice_input(self, transcribed_text: str):
+        """
+        Handle voice input from STT
+        Called by voice handler when speech is detected
+        """
+        # This will be called from GUI via callback
+        # For now, just store it for processing
+        self.last_voice_input = transcribed_text
+
+    def toggle_voice_listening(self) -> bool:
+        """
+        Toggle voice listening on/off
+        
+        Returns:
+            True if now listening, False if stopped
+        """
+        if not self.voice_handler:
+            return False
+        
+        if self.voice_handler.is_listening:
+            self.voice_handler.stop_listening()
+            return False
+        else:
+            self.voice_handler.start_listening()
+            return True
+
+    def process_user_message(self, message: str, source: str = "text") -> str:
         """
         Process user message and return response
         Phase 2: Now with memory integration
         """
+
         
         if self.is_stopped:
             return "Operations are stopped. Click 'Resume' to continue."
@@ -99,6 +136,15 @@ class AXCOrchestrator:
                     'tokens_used': response.usage.input_tokens + response.usage.output_tokens
                 }
             )
+            
+            if self.voice_handler and source == "voice":
+                # Speak response if it came from voice input
+                import threading
+                threading.Thread(
+                    target=self.voice_handler.speak,
+                    args=(assistant_message,),
+                    daemon=True
+                ).start()
             
             return assistant_message
             

@@ -31,6 +31,21 @@ class AXCGui:
         self.on_project_change: Optional[Callable] = None
         
         self._initialize_window()
+        
+    def set_mic_active(self, is_active: bool):
+        """Update mic button state"""
+        if is_active:
+            self.mic_button.configure(text="🎤 Mic ON", fg_color="green")
+        else:
+            self.mic_button.configure(text="🎤 Mic OFF", fg_color="gray")
+
+    def add_voice_transcript(self, text: str):
+        """Add voice input to transcript with special formatting"""
+        self.transcript_text.configure(state="normal")
+        self.transcript_text.insert("end", f"\n🎤 User (voice): {text}\n")
+        self.transcript_text.see("end")
+        self.transcript_text.configure(state="disabled")
+
     
     def _initialize_window(self):
         """Create and configure main window"""
