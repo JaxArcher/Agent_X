@@ -33,8 +33,13 @@ class AXCOrchestrator:
         from src.axc_memory_manager import AXCMemoryManager
         self.memory_manager = AXCMemoryManager(config)
         
+        # Initialize CLE Coordinator (Phase 3)
+        from src.axc_cle_coordinator import AXCCLECoordinator, Task
+        self.cle_coordinator = AXCCLECoordinator(config)
+        
         # Components will be initialized in later phases
-        self.cle_coordinator = None  # Phase 3
+        # self.cle_coordinator = None  # Phase 3 (Implemented)
+
         # self.memory_manager = None   # Phase 2 (Implemented)
         self.pc_controller = None    # Phase 4
         self.git_manager = None      # Phase 5
@@ -119,6 +124,113 @@ class AXCOrchestrator:
         prompt_parts.append(f"# User Request\n{message}")
         
         return "\n".join(prompt_parts)
+
+    def execute_coding_task(self, description: str, task_type: str = "general") -> dict:
+        """
+        Execute a coding task with multi-CLE coordination and QC
+        Phase 3: Full CLE coordination with QC reviews
+        
+        Returns:
+            Result dictionary with code, reviews, decision
+        """
+        
+        if not self.current_project:
+            return {
+                'success': False,
+                'error': 'No active project. Create a project first.'
+            }
+            
+        # Get project context from memory
+        project = self.memory_manager.get_project(self.current_project)
+        if not project:
+            return {
+                'success': False,
+                'error': f'Project {self.current_project} not found'
+            }
+            
+        components = self.memory_manager.get_project_components(project['id'])
+        conventions = self.memory_manager.get_naming_conventions(project['id'])
+        
+        # Build task
+        # Need to import Task inside method or make sure it's available? 
+        # It's imported in __init__ scope but not module scope usually unless global import.
+        # But I imported it inside __init__. Python scoping rules mean it's local to __init__.
+        # I should import it at module level or inside this method.
+        from src.axc_cle_coordinator import Task
+
+        task = Task(
+            description=description,
+            requirements="Follow naming conventions and integrate with existing components",
+            context="",  # Add relevant context here
+            project_path=project['project_path'],
+            naming_conventions=conventions,
+            existing_components=components,
+            task_type=task_type
+        )
+        
+        # Step 1: Select best CLE
+        cle = self.cle_coordinator.select_best_cle(task)
+        if not cle:
+            return {
+                'success': False,
+                'error': 'No available CLEs'
+            }
+            
+        print(f"Selected {cle['display_name']} for task")
+        
+        # Step 2: Execute task
+        result = self.cle_coordinator.execute_task(cle, task)
+        
+        if not result.success:
+            return {
+                'success': False,
+                'error': result.error,
+                'cle_used': cle['name']
+            }
+            
+        print(f"Generated {len(result.files)} files")
+        
+        # Step 3: QC Review
+        print("Requesting QC reviews...")
+        reviews = self.cle_coordinator.request_qc_review(
+            result.files,
+            cle['name'],
+            task
+        )
+        print(f"Received {len(reviews)} reviews")
+        
+        # Step 4: Aggregate reviews
+        decision, avg_score, concerns = self.cle_coordinator.aggregate_qc_reviews(reviews)
+        print(f"QC Decision: {decision} (score: {avg_score:.1f}/10)")
+        
+        # Step 5: Log performance
+        self.memory_manager.log_cle_performance(
+            cle_name=cle['name'],
+            task_type=task_type,
+            success=(decision == "APPROVE"),
+            qc_score=int(avg_score),
+            project_id=project['id']
+        )
+        
+        return {
+            'success': True,
+            'files': result.files,
+            'explanation': result.explanation,
+            'dependencies': result.dependencies,
+            'cle_used': cle['name'],
+            'reviews': [
+                {
+                    'reviewer': r.reviewer,
+                    'score': r.score,
+                    'status': r.status,
+                    'issues': r.issues
+                }
+                for r in reviews
+            ],
+            'qc_decision': decision,
+            'qc_score': avg_score,
+            'concerns': concerns
+        }
     
     def emergency_stop(self):
         """Kill switch - stop all operations"""
