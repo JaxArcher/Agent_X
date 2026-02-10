@@ -1,0 +1,1 @@
+{"available_cles": [{"name": "mock_cle", "display_name": "Mock GPT-4", "api": "openai", "model": "gpt-4", "specialties": ["general"], "cost_per_1k_tokens": 0.01}]}
