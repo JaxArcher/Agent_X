@@ -62,16 +62,10 @@ class AXCOrchestrator:
         from src.axc_test_runner import AXCTestRunner
         self.test_runner = AXCTestRunner(config)
 
-        # Components will be initialized in later phases
+        # Initialize planner (Phase 9)
+        from src.axc_planner import AXCPlanner
+        self.planner = AXCPlanner(config)
 
-        # self.git_manager = None      # Phase 5 (Implemented)
-
-        # self.memory_manager = None   # Phase 2 (Implemented)
-        # self.pc_controller = None    # Phase 4 (Implemented)
-        self.git_manager = None      # Phase 5
-        self.voice_handler = None    # Phase 6
-        self.planner = None          # Phase 9
-        self.tester = None           # Phase 8
         self.last_voice_input = None
 
     def handle_voice_input(self, transcribed_text: str):
@@ -522,6 +516,24 @@ class AXCOrchestrator:
             )
             
         return results
+
+        return results
+
+    def init_planning(self) -> dict:
+        """
+        Initialize planning files for the current project
+        """
+        if not self.current_project:
+            return {'success': False, 'error': 'No active project'}
+            
+        project = self.memory_manager.get_project(self.current_project)
+        project_path = project['project_path']
+        
+        try:
+            self.planner.init_planning_files(project_path, self.current_project)
+            return {'success': True, 'message': 'Planning files initialized'}
+        except Exception as e:
+            return {'success': False, 'error': str(e)}
 
     def write_code_to_files(self, files: dict, project_path: str) -> dict:
         """

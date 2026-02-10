@@ -53,7 +53,7 @@ class AXCMemoryManager:
         self.semantic_db_path = config['memory']['semantic_db_path']
         self._initialize_semantic_db()
         
-        print("✓ Memory Manager initialized")
+        print("[OK] Memory Manager initialized")
     
     def _initialize_semantic_db(self):
         """Create SQLite database with all necessary tables"""

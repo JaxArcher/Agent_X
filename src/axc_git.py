@@ -20,7 +20,7 @@ class AXCGitManager:
         self.auto_commit = config.get('git', {}).get('auto_commit', True)
         self.commit_template = config.get('git', {}).get('commit_message_template', "[{action}] {description}")
         
-        print("✓ Git Manager initialized")
+        print("[OK] Git Manager initialized")
     
     def init_project_repo(self, project_path: str, project_name: str) -> bool:
         """

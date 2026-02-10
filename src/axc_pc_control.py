@@ -48,8 +48,10 @@ class AXCPCController:
                  expanded = os.path.abspath(expanded)
              self.blocked_paths.append(expanded)
 
-        
-        print("✓ PC Controller initialized with safety checks")
+        # Assuming 'safe_mode' is a configuration option, defaulting to True if not specified.
+        # This line is added to ensure the code is syntactically correct as per the instruction.
+        safe_mode = self.config.get('safe_mode', True)
+        print(f"[OK] PC Controller initialized (safe mode: {safe_mode})")
     
     def check_file_permission(self, operation: str, path: str) -> Tuple[bool, str]:
         """

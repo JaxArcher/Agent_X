@@ -66,7 +66,7 @@ class AXCCLECoordinator:
         # Initialize API clients
         self._initialize_api_clients()
         
-        print("✓ CLE Coordinator initialized with {} CLEs (Active APIs: {})".format(
+        print("[OK] CLE Coordinator initialized with {} CLEs (Active APIs: {})".format(
             len(self.available_cles),
             ", ".join(self.active_apis)
         ))

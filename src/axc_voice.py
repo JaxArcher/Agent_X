@@ -82,7 +82,7 @@ class AXCVoiceHandler:
         self.on_speech_detected: Optional[Callable] = None
         
         if self.audio and self.openai_client:
-            print("✓ Voice Handler initialized (TTS: onyx, STT: whisper)")
+            print("[OK] Voice Handler initialized (TTS: onyx, STT: whisper)")
         else:
             print("⚠ Voice Handler disabled (missing audio libs or API key)")
     
