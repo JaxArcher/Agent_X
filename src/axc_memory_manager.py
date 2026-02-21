@@ -9,7 +9,10 @@ import json
 from datetime import datetime
 from typing import List, Dict, Optional, Any
 
-# Hack to fix pydantic/chromadb compatibility issues on Windows
+# Workaround: ChromaDB + pydantic can conflict on Windows when
+# CHROMA_ environment variables leak into settings validation.
+# Clearing them before import avoids "ValidationError" crashes.
+# Pinned chromadb==0.5.23 in requirements.txt to minimize this issue.
 for key in list(os.environ.keys()):
     if key.startswith("CHROMA_"):
         os.environ.pop(key)

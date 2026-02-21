@@ -199,6 +199,12 @@ class AXCCLECoordinator:
             # Pass prompt via stdin to avoid shell argument parsing issues (backticks, etc.)
             cmd = ['wsl', 'claude', '-p']
             
+            # Pass --model if the CLE config specifies a valid model string
+            # (Claude CLI defaults to latest Sonnet if not specified)
+            model_str = cle.get('model', '')
+            if model_str and model_str != 'claude-cli':
+                cmd.extend(['--model', model_str])
+            
             result = subprocess.run(
                 cmd,
                 input=prompt,

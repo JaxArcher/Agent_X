@@ -11,14 +11,14 @@ pillow>=10.0.0
 # State Management & Memory
 langgraph>=0.2.0
 langgraph-checkpoint>=0.0.1
-chromadb>=0.5.0
+chromadb==0.5.23
 
 # Git Integration
 gitpython>=3.1.0
 
-# Voice (Phase 6)
-pyaudio>=0.2.14
-# audioop-lts>=0.2.1
+# Voice (optional - requires system audio libraries)
+sounddevice>=0.4.6
+numpy>=1.24.0
 
 # Testing (Phase 8)
 pytest>=7.4.0

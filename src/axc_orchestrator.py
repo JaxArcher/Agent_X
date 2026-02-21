@@ -22,10 +22,16 @@ class AXCOrchestrator:
         # Load environment variables
         load_dotenv()
         
+        # Ensure required directories exist
+        self._ensure_directories()
+        
         # Initialize API client (single LLM for now - Phase 1)
         api_key = os.getenv("ANTHROPIC_API_KEY")
-        if not api_key:
-            raise ValueError("ANTHROPIC_API_KEY not found in .env")
+        if not api_key or "your-key" in api_key or "your_key" in api_key:
+            raise ValueError(
+                "Please set a valid ANTHROPIC_API_KEY in .env\n"
+                "  Copy .env.template to .env and fill in your API keys."
+            )
         
         self.anthropic_client = anthropic.Anthropic(api_key=api_key)
         
@@ -71,6 +77,17 @@ class AXCOrchestrator:
         self.graph = AXCGraph(self.memory_manager, self.cle_coordinator)
 
         self.last_voice_input = None
+
+    def _ensure_directories(self):
+        """Create required directories if they don't exist."""
+        required_dirs = [
+            'data/axc_projects',
+            'data/axc_memory',
+            'data/axc_logs',
+            'templates/planning',
+        ]
+        for d in required_dirs:
+            os.makedirs(d, exist_ok=True)
 
     def handle_voice_input(self, transcribed_text: str):
         """
@@ -330,7 +347,7 @@ class AXCOrchestrator:
         if self.pc_controller:
             self.pc_controller.emergency_stop()
             
-        print("⏹ All operations stopped")
+        print("[STOP] All operations stopped")
     
     def resume_operations(self):
         """Resume after kill switch"""
@@ -340,7 +357,7 @@ class AXCOrchestrator:
         if self.pc_controller:
             self.pc_controller.resume_operations()
             
-        print("▶ Operations resumed")
+        print("[RESUME] Operations resumed")
     
     def change_llm(self, llm_name: str):
         """
@@ -465,36 +482,36 @@ class AXCOrchestrator:
             'import_check': None
         }
         
-        print(f"🧪 Running tests on {target_path or 'all discovered tests'}...")
+        print(f"[TEST] Running tests on {target_path or 'all discovered tests'}...")
         
         # 1. Run pytest
         pytest_res = self.test_runner.run_pytest(target_path)
         results['pytest'] = pytest_res
         
         if not pytest_res['success']:
-            print(f"❌ Tests failed: {pytest_res.get('summary')}")
+            print(f"[FAIL] Tests failed: {pytest_res.get('summary')}")
         else:
-            print(f"✅ Tests passed: {pytest_res.get('summary')}")
+            print(f"[OK] Tests passed: {pytest_res.get('summary')}")
             
         # 2. Run pylint (if target is specific file/dir)
         # If target_path is None, linting everything might be too slow/noisy
         # So maybe default to src/ if None?
         lint_target = target_path if target_path else "src"
         
-        print(f"🔍 Running static analysis on {lint_target}...")
+        print(f"[LINT] Running static analysis on {lint_target}...")
         pylint_res = self.test_runner.run_pylint(lint_target)
         results['pylint'] = pylint_res
         
         score = pylint_res.get('score', 0)
-        print(f"📊 Code quality score: {score:.2f}/10")
+        print(f"[SCORE] Code quality score: {score:.2f}/10")
         
         # 3. Import validation (if specific file)
         if target_path and target_path.endswith('.py'):
-            print(f"📦 Validating imports for {target_path}...")
+            print(f"[IMPORT] Validating imports for {target_path}...")
             import_res = self.test_runner.validate_imports(target_path)
             results['import_check'] = import_res
             if not import_res['success']:
-                print(f"❌ Import error: {import_res.get('error')}")
+                print(f"[FAIL] Import error: {import_res.get('error')}")
         
         # Overall success: Tests passed + adequate score?
         # For now, just based on tests
@@ -556,25 +573,27 @@ class AXCOrchestrator:
             # Sanitize filename to prevent path duplication
             # 1. Normalize slashes
             filename = filename.replace('\\', '/')
-            project_path_norm = project_path.replace('\\', '/')
+            project_path_norm = os.path.normpath(project_path)
             
-            # 2. Get relative path if filename implies full path inside project
-            # Identify if filename starts with common path markers
-            if 'data/axc_projects/' in filename:
-                # Strip up to the project folder name if possible
-                # But safer to just take basename if we are unsure?
-                # Let's try to remove the project_path prefix if it exists in the filename
-                # Need to handle relative components
-                
-                # Check if the filename contains the project folder name (basename of project_path)
+            # 2. If the LLM returned an absolute path, make it relative to project
+            if os.path.isabs(filename):
+                try:
+                    filename = os.path.relpath(filename, project_path_norm)
+                except ValueError:
+                    # Different drive on Windows - just use the basename
+                    filename = os.path.basename(filename)
+            
+            # 3. Strip redundant data/axc_projects/... prefix if present
+            filename_norm = filename.replace('\\', '/')
+            if 'data/axc_projects/' in filename_norm:
                 proj_dirname = os.path.basename(project_path_norm)
-                if f"/{proj_dirname}/" in filename:
-                    # Strip everything up to project name
-                    filename = filename.split(f"/{proj_dirname}/")[-1]
-                elif filename.startswith("data/axc_projects/"):
-                     # Just strip "data/axc_projects/<anything>/" -> keep filename?
-                     # Heuristic: verify if it looks like a path we already are in
-                     pass
+                if f"/{proj_dirname}/" in filename_norm:
+                    filename = filename_norm.split(f"/{proj_dirname}/")[-1]
+                elif filename_norm.startswith("data/axc_projects/"):
+                    # Strip "data/axc_projects/<project_name>/"
+                    parts = filename_norm.split('/', 3)  # ['data','axc_projects','<name>','rest']
+                    if len(parts) >= 4:
+                        filename = parts[3]
             
             filepath = os.path.join(project_path, filename)
             

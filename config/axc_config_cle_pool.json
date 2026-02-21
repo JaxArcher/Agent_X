@@ -2,9 +2,9 @@
     "available_cles": [
         {
             "name": "claude_sonnet",
-            "display_name": "Claude Sonnet 3.5",
+            "display_name": "Claude Sonnet 4",
             "api": "claude_cli",
-            "model": "claude-sonnet-4-5-20250929",
+            "model": "claude-sonnet-4-20250514",
             "specialties": [
                 "architecture",
                 "complex_logic",
@@ -16,9 +16,9 @@
         },
         {
             "name": "claude_opus",
-            "display_name": "Claude Opus 3.0",
+            "display_name": "Claude Opus 4",
             "api": "claude_cli",
-            "model": "claude-opus-4-5-20251101",
+            "model": "claude-opus-4-20250514",
             "specialties": [
                 "complex_problems",
                 "comprehensive_solutions"
@@ -28,9 +28,9 @@
         },
         {
             "name": "claude_haiku",
-            "display_name": "Claude Haiku 3.0",
+            "display_name": "Claude Haiku 3.5",
             "api": "claude_cli",
-            "model": "claude-haiku-4-5-20251001",
+            "model": "claude-haiku-3-5-20250120",
             "specialties": [
                 "quick_tasks",
                 "simple_code"
@@ -77,9 +77,9 @@
         },
         {
             "name": "gemini_flash",
-            "display_name": "Gemini 1.5 Flash",
+            "display_name": "Gemini 2.0 Flash",
             "api": "google",
-            "model": "gemini-1.5-flash",
+            "model": "gemini-2.0-flash",
             "specialties": [
                 "testing",
                 "validation",
@@ -90,9 +90,9 @@
         },
         {
             "name": "gemini_pro",
-            "display_name": "Gemini 1.5 Pro",
+            "display_name": "Gemini 2.5 Pro",
             "api": "google",
-            "model": "gemini-1.5-pro",
+            "model": "gemini-2.5-pro-preview-06-05",
             "specialties": [
                 "comprehensive_analysis",
                 "large_codebases"
