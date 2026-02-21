@@ -6,9 +6,8 @@ __pycache__/
 .Python
 env/
 venv/
+venv_old_*/
 ENV/
-build/
-dist/
 *.egg-info/
 
 # IDEs
@@ -16,12 +15,13 @@ dist/
 .idea/
 *.swp
 *.swo
+.agent/
 
 # Environment
 .env
 
-# Data
-data/axc_memory/chroma/*
+# Data (runtime-generated)
+data/axc_memory/
 data/axc_logs/*.log
 data/axc_projects/*/
 
@@ -33,13 +33,57 @@ data/axc_projects/*/
 # OS
 .DS_Store
 Thumbs.db
+~$*
 
 # Testing
 .pytest_cache/
 .coverage
 htmlcov/
+test_git_repo*/
+test_data/
+test_data_*/
+test_e2e/
 
 # Temp files
 *.tmp
 *.temp
 temp_*.py
+temp_*.wav
+_git_st.py
+git_status.txt
+
+# Build artifacts
+build/
+dist/
+*.spec
+
+# Test output files
+test_*_output*.txt
+test_*_out*.txt
+test_*_out*.py
+test_run_*.txt
+test_run_*.py
+build_output.*
+zip_contents.*
+test_int_out*
+test_gui_smoke.py
+*.log
+test_fail.txt
+test_pm_output.txt
+test_pm_output_cmd.txt
+test_pm_verbose.txt
+test_proj_output.txt
+test_cle_coordination_output.txt
+test_integration_final.txt
+test_integration_run.txt
+test_output.txt
+
+# Debug files
+debug_keys_output.txt
+concerns_log.txt
+error_log.txt
+verify_output.txt
+verify9_err*.txt
+
+# Word temp files
+~$*.docx

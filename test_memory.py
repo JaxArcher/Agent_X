@@ -21,7 +21,13 @@ def test_memory():
     
     # Initialize memory
     memory = AXCMemoryManager(config)
-    print("✓ Memory Manager initialized\n")
+    
+    # Cleanup previous testing artifacts
+    if memory.get_project("test_project"):
+        memory.delete_project("test_project")
+        print("  - Cleaned up previous test project")
+        
+    print("[OK] Memory Manager initialized\n")
     
     # Test episodic memory
     print("Testing Episodic Memory (ChromaDB):")
@@ -30,14 +36,14 @@ def test_memory():
         "I'll create a file manager with these features...",
         metadata={'project_name': 'test_project', 'cle_used': 'claude'}
     )
-    print("✓ Conversation stored")
+    print("[OK] Conversation stored")
     
     results = memory.query_relevant_context("file manager", k=1)
     if memory.conversations_collection:
         assert len(results) > 0, "Should find stored conversation"
-        print(f"✓ Context retrieval works: found {len(results)} results\n")
+        print(f"[OK] Context retrieval works: found {len(results)} results\n")
     else:
-        print("⚠ Skipping episodic memory assertion (ChromaDB unavailable)\n")
+        print("WARN Skipping episodic memory assertion (ChromaDB unavailable)\n")
     
     # Test semantic memory
     print("Testing Semantic Memory (SQLite):")
@@ -48,7 +54,7 @@ def test_memory():
         "tp",
         "Test project for Phase 2"
     )
-    print(f"✓ Project created (ID: {project_id})")
+    print(f"[OK] Project created (ID: {project_id})")
     
     # Add component
     memory.add_component(
@@ -58,7 +64,7 @@ def test_memory():
         "TPFileHandler",
         "Handles file operations"
     )
-    print("✓ Component added")
+    print("[OK] Component added")
     
     # Add naming convention
     memory.add_naming_convention(
@@ -67,21 +73,21 @@ def test_memory():
         "tp_{feature}.py",
         "tp_core.py"
     )
-    print("✓ Naming convention added")
+    print("[OK] Naming convention added")
     
     # Retrieve project
     project = memory.get_project("test_project")
     assert project is not None, "Should retrieve project"
     assert project['naming_prefix'] == "tp"
-    print(f"✓ Project retrieved: {project['project_name']}")
+    print(f"[OK] Project retrieved: {project['project_name']}")
     
     components = memory.get_project_components(project_id)
     assert len(components) == 1, "Should have 1 component"
-    print(f"✓ Components retrieved: {len(components)} components")
+    print(f"[OK] Components retrieved: {len(components)} components")
     
     conventions = memory.get_naming_conventions(project_id)
     assert len(conventions) == 1, "Should have 1 convention"
-    print(f"✓ Naming conventions retrieved: {len(conventions)} conventions\n")
+    print(f"[OK] Naming conventions retrieved: {len(conventions)} conventions\n")
     
     # Test unified context
     print("Testing Unified Context:")
@@ -91,7 +97,7 @@ def test_memory():
     )
     assert context['project_info'] is not None
     assert len(context['components']) == 1
-    print("✓ Unified context works")
+    print("[OK] Unified context works")
     print(f"  - Found {len(context['relevant_conversations'])} relevant conversations")
     print(f"  - Project: {context['project_info']['project_name']}")
     print(f"  - Components: {len(context['components'])}")
@@ -101,10 +107,10 @@ def test_memory():
     print("Testing Consistency Check:")
     is_consistent = memory.verify_consistency()
     assert is_consistent, "Memory should be consistent"
-    print("✓ Memory systems are consistent\n")
+    print("[OK] Memory systems are consistent\n")
     
     print("=" * 50)
-    print("ALL MEMORY TESTS PASSED ✓")
+    print("ALL MEMORY TESTS PASSED [OK]")
     print("=" * 50)
 
 if __name__ == "__main__":

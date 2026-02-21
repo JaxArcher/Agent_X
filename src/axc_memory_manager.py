@@ -317,6 +317,27 @@ class AXCMemoryManager:
         
         return project_id
     
+    def delete_project(self, project_name: str) -> bool:
+        """
+        Delete project and its components from semantic memory
+        """
+        project = self.get_project(project_name)
+        if not project:
+            return False
+            
+        project_id = project['id']
+        
+        # Delete related data
+        self._execute_semantic("DELETE FROM project_components WHERE project_id = ?", (project_id,))
+        self._execute_semantic("DELETE FROM project_naming_conventions WHERE project_id = ?", (project_id,))
+        self._execute_semantic("DELETE FROM cle_performance WHERE project_id = ?", (project_id,))
+        self._execute_semantic("DELETE FROM action_log WHERE project_id = ?", (project_id,))
+        
+        # Delete project
+        self._execute_semantic("DELETE FROM projects WHERE id = ?", (project_id,))
+        
+        return True
+    
     def get_project(self, project_name: str) -> Optional[Dict]:
         """Get project by name"""
         

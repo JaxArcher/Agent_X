@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "agent-x-coder"
+version = "1.0.0"
+description = "Agent X Coder - AI-Powered Software Engineering Assistant"
+readme = "extracted_guide.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "Agent X Team"}
+]
+keywords = ["ai", "coding", "assistant", "llm", "software-engineering"]
+
+dependencies = [
+    "anthropic>=0.40.0",
+    "openai>=1.50.0",
+    "google-generativeai>=0.8.0",
+    "mistralai>=1.0.0",
+    "customtkinter>=5.2.0",
+    "pillow>=10.0.0",
+    "langgraph>=0.2.0",
+    "langgraph-checkpoint>=0.0.1",
+    "chromadb>=0.5.0",
+    "gitpython>=3.1.0",
+    "python-dotenv>=1.0.0",
+    "pydantic>=2.0.0",
+    "psutil>=5.9.0",
+    "watchdog>=3.0.0",
+    "requests>=2.31.0",
+    "aiohttp>=3.9.0",
+    "python-dateutil>=2.8.0",
+    "numpy>=1.24.0",
+]
+
+[project.optional-dependencies]
+voice = [
+    "pyaudio>=0.2.14",
+    "sounddevice>=0.4.6",
+]
+testing = [
+    "pytest>=7.4.0",
+    "pytest-json-report>=1.5.0",
+    "pylint>=3.0.0",
+    "flake8>=6.1.0",
+    "mypy>=1.7.0",
+]
+dev = [
+    "agent-x-coder[voice,testing]",
+    "pyinstaller>=6.0.0",
+]
+
+[project.scripts]
+agent-x-coder = "main:main"
+
+[tool.setuptools]
+packages = ["src"]
+
+[tool.setuptools.package-data]
+"*" = ["*.json", "*.md", "*.yaml", "*.yml", "*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["."]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]

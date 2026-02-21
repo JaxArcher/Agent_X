@@ -6,9 +6,9 @@ Manages multiple cloud LLM API clients and coordinates QC reviews
 import os
 import json
 import re
+import subprocess
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass
-import anthropic
 import openai
 from google import generativeai as genai
 from mistralai import Mistral
@@ -74,14 +74,9 @@ class AXCCLECoordinator:
     def _initialize_api_clients(self):
         """Initialize all API clients"""
         
-        # Anthropic
-        api_key = os.getenv("ANTHROPIC_API_KEY")
-        if api_key:
-            self.anthropic_client = anthropic.Anthropic(api_key=api_key)
-            self.active_apis.add("anthropic")
-        else:
-            self.anthropic_client = None
-            print("⚠ Anthropic API key not found")
+        # Claude CLI (Replaces Anthropic API)
+        # Always available via WSL if configured on system
+        self.active_apis.add("claude_cli")
         
         # OpenAI
         api_key = os.getenv("OPENAI_API_KEY")
@@ -90,7 +85,7 @@ class AXCCLECoordinator:
             self.active_apis.add("openai")
         else:
             self.openai_client = None
-            print("⚠ OpenAI API key not found")
+            print("[WARNING] OpenAI API key not found")
         
         # Google Gemini
         api_key = os.getenv("GOOGLE_API_KEY")
@@ -98,7 +93,7 @@ class AXCCLECoordinator:
             genai.configure(api_key=api_key)
             self.active_apis.add("google")
         else:
-            print("⚠ Google API key not found")
+            print("[WARNING] Google API key not found")
         
         # Mistral
         api_key = os.getenv("MISTRAL_API_KEY")
@@ -107,7 +102,21 @@ class AXCCLECoordinator:
             self.active_apis.add("mistral")
         else:
             self.mistral_client = None
-            print("⚠ Mistral API key not found")
+            print("[WARNING] Mistral API key not found")
+
+        # Zhipu AI (GLM)
+        api_key = os.getenv("ZHIPU_API_KEY")
+        if api_key and not "your-zhipu" in api_key:
+            try:
+                from zhipuai import ZhipuAI
+                self.zhipu_client = ZhipuAI(api_key=api_key) 
+                self.active_apis.add("zhipu")
+            except ImportError:
+                print("[WARNING] zhipuai package not installed. GLM disabled.")
+                self.zhipu_client = None
+        else:
+            self.zhipu_client = None
+            print("[WARNING] Zhipu API key not found")
     
     def select_best_cle(self, task: Task, exclude: List[str] = None) -> Optional[Dict]:
         """
@@ -159,55 +168,185 @@ class AXCCLECoordinator:
         # Simplified for Phase 3 - will track timestamps in production
         return cle_name in self.rate_limited_cles
     
-    def execute_task(self, cle_config: Dict, task: Task) -> CLEResult:
-        """
-        Execute task using specified CLE
+    def execute_task(self, cle: Dict, task: Task) -> CLEResult:
+        """Execute task with specific CLE"""
         
-        Args:
-            cle_config: CLE configuration
-            task: Task to execute
-            
-        Returns:
-            CLEResult with generated code and metadata
-        """
-        
-        # Build comprehensive prompt
-        prompt = self._build_task_prompt(task)
-
-        # Route to appropriate API
-        api_type = cle_config['api']
         try:
-            if api_type == "anthropic":
-                return self._execute_anthropic(cle_config, prompt, task)
-            elif api_type == "openai":
-                return self._execute_openai(cle_config, prompt, task)
-            elif api_type == "google":
-                return self._execute_google(cle_config, prompt, task)
-            elif api_type == "mistral":
-                return self._execute_mistral(cle_config, prompt, task)
+            prompt = self._build_prompt(task, cle)
+            
+            if cle['api'] == 'claude_cli':
+                return self._execute_claude_cli(cle, prompt)
+            elif cle['api'] == 'openai':
+                return self._execute_openai(cle, prompt)
+            elif cle['api'] == 'google':
+                return self._execute_google(cle, prompt)
+            elif cle['api'] == 'mistral':
+                return self._execute_mistral(cle, prompt)
+            elif cle['api'] == 'zhipu':
+                return self._execute_zhipu(cle, prompt)
             else:
-                return CLEResult(
-                    success=False,
-                    files={},
-                    explanation="",
-                    dependencies=[],
-                    raw_response="",
-                    model_used="",
-                    error=f"Unknown API type: {api_type}"
-                )
+                return CLEResult(False, {}, "", [], "", cle['model'], f"Unknown API: {cle['api']}")
+                
         except Exception as e:
-            return CLEResult(
-                success=False,
-                files={},
-                explanation="",
-                dependencies=[],
-                raw_response="",
-                model_used=cle_config['model'],
-                error=str(e)
-            )
+            import traceback
+            traceback.print_exc()
+            return CLEResult(False, {}, "", [], "", cle['model'], str(e))
 
-    def _build_task_prompt(self, task: Task) -> str:
-        """Build comprehensive prompt for CLE"""
+    def _execute_claude_cli(self, cle: Dict, prompt: str) -> CLEResult:
+        """Execute task using Claude CLI via WSL"""
+        try:
+            # Construct wsl command
+            # Pass prompt via stdin to avoid shell argument parsing issues (backticks, etc.)
+            cmd = ['wsl', 'claude', '-p']
+            
+            result = subprocess.run(
+                cmd,
+                input=prompt,
+                capture_output=True,
+                text=True,
+                timeout=300,  # 5 minutes timeout
+                encoding='utf-8', 
+                errors='replace'
+            )
+            
+            if result.returncode != 0:
+                raise Exception(f"Claude CLI Error: {result.stderr}")
+                
+            response_text = result.stdout
+            
+            # Parse response
+            files, explanation, dependencies = self._parse_llm_response(response_text)
+            
+            return CLEResult(
+                success=True,
+                files=files,
+                explanation=explanation,
+                dependencies=dependencies,
+                raw_response=response_text,
+                model_used="claude-cli" 
+            )
+            
+        except subprocess.TimeoutExpired:
+             return CLEResult(False, {}, "", [], "", cle['model'], "Claude CLI Timeout (300s)")
+        except Exception as e:
+            return CLEResult(False, {}, "", [], "", cle['model'], str(e))
+
+    def _execute_openai(self, cle: Dict, prompt: str) -> CLEResult:
+        """Execute task using OpenAI API"""
+        if not self.openai_client:
+            return CLEResult(False, {}, "", [], "", cle['model'], "OpenAI client not initialized")
+            
+        completion = self.openai_client.chat.completions.create(
+            model=cle['model'],
+            messages=[
+                {"role": "system", "content": "You are an expert software engineer."},
+                {"role": "user", "content": prompt}
+            ]
+        )
+        
+        response_text = completion.choices[0].message.content
+        files, explanation, dependencies = self._parse_llm_response(response_text)
+        
+        return CLEResult(
+            success=True,
+            files=files,
+            explanation=explanation,
+            dependencies=dependencies,
+            raw_response=response_text,
+            model_used=cle['model']
+        )
+
+    def _execute_google(self, cle: Dict, prompt: str) -> CLEResult:
+        """Execute task using Google Gemini API"""
+        model = genai.GenerativeModel(cle['model'])
+        response = model.generate_content(prompt)
+        
+        response_text = response.text
+        files, explanation, dependencies = self._parse_llm_response(response_text)
+        
+        return CLEResult(
+            success=True,
+            files=files,
+            explanation=explanation,
+            dependencies=dependencies,
+            raw_response=response_text,
+            model_used=cle['model']
+        )
+
+    def _execute_mistral(self, cle: Dict, prompt: str) -> CLEResult:
+        """Execute task using Mistral API"""
+        if not self.mistral_client:
+             return CLEResult(False, {}, "", [], "", cle['model'], "Mistral client not initialized")
+             
+        messages = [
+            {"role": "user", "content": prompt}
+        ]
+        
+        response = self.mistral_client.chat.complete(
+            model=cle['model'],
+            messages=messages,
+        )
+        
+        response_text = response.choices[0].message.content
+        files, explanation, dependencies = self._parse_llm_response(response_text)
+        
+        return CLEResult(
+            success=True,
+            files=files,
+            explanation=explanation,
+            dependencies=dependencies,
+            raw_response=response_text,
+            model_used=cle['model']
+        )
+
+    def _execute_zhipu(self, cle: Dict, prompt: str) -> CLEResult:
+        """Execute task using Zhipu AI (GLM)"""
+        if not self.zhipu_client:
+             return CLEResult(False, {}, "", [], "", cle['model'], "Zhipu client not initialized")
+             
+        messages = [
+            {"role": "user", "content": prompt}
+        ]
+        
+        try:
+            response = self.zhipu_client.chat.completions.create(
+                model=cle['model'],
+                messages=messages,
+            )
+            
+            response_text = response.choices[0].message.content
+            files, explanation, dependencies = self._parse_llm_response(response_text)
+            
+            return CLEResult(
+                success=True,
+                files=files,
+                explanation=explanation,
+                dependencies=dependencies,
+                raw_response=response_text,
+                model_used=cle['model']
+            )
+        except Exception as e:
+             return CLEResult(False, {}, "", [], "", cle['model'], f"Zhipu API Error: {str(e)}")
+
+    def _build_prompt(self, task: Task, cle: Dict) -> str:
+        """Build prompt for LLM"""
+        
+        # Handle chat tasks differently
+        if task.task_type == "chat":
+            return f"""You are Agent X Coder, an advanced AI software engineer.
+            
+Context:
+Project Path: {task.project_path}
+{task.context}
+
+User Message:
+{task.description}
+
+Please provide a helpful, professional response to the user.
+If the user asks about the project, use the provided context.
+If code examples are needed, provide them in markdown blocks.
+"""
+
         conventions_text = "\n".join([
             f"- {conv['element_type']}: {conv['pattern']} (example: {conv['example']})"
             for conv in task.naming_conventions
@@ -253,176 +392,51 @@ python
 Make sure all code is complete, tested, and follows the naming conventions above.
 """
 
-    def _execute_anthropic(self, cle_config: Dict, prompt: str, task: Task) -> CLEResult:
-        """Execute via Anthropic API"""
-        try:
-            if not self.anthropic_client:
-                raise ValueError("Anthropic client not initialized")
-                
-            response = self.anthropic_client.messages.create(
-                model=cle_config['model'],
-                max_tokens=4096,
-                messages=[{"role": "user", "content": prompt}]
-            )
-            raw_response = response.content[0].text
-            # Parse response
-            result = self._parse_cle_response(raw_response, task)
-            result.raw_response = raw_response
-            result.model_used = cle_config['model']
-            result.success = True
-            return result
-        except anthropic.RateLimitError as e:
-            self.rate_limited_cles[cle_config['name']] = True
-            return CLEResult(
-                success=False,
-                files={},
-                explanation="",
-                dependencies=[],
-                raw_response="",
-                model_used=cle_config['model'],
-                error="Rate limit exceeded"
-            )
-
-    def _execute_openai(self, cle_config: Dict, prompt: str, task: Task) -> CLEResult:
-        """Execute via OpenAI API"""
-        try:
-            if not self.openai_client:
-                raise ValueError("OpenAI client not initialized")
-            
-            response = self.openai_client.chat.completions.create(
-                model=cle_config['model'],
-                messages=[
-                    {"role": "system", "content": "You are an expert software developer."},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.3
-            )
-            raw_response = response.choices[0].message.content
-            result = self._parse_cle_response(raw_response, task)
-            result.raw_response = raw_response
-            result.model_used = cle_config['model']
-            result.success = True
-            return result
-        except openai.RateLimitError:
-            self.rate_limited_cles[cle_config['name']] = True
-            return CLEResult(
-                success=False,
-                files={},
-                explanation="",
-                dependencies=[],
-                raw_response="",
-                model_used=cle_config['model'],
-                error="Rate limit exceeded"
-            )
-
-    def _execute_google(self, cle_config: Dict, prompt: str, task: Task) -> CLEResult:
-        """Execute via Google Gemini API"""
-        try:
-            model = genai.GenerativeModel(cle_config['model'])
-            response = model.generate_content(prompt)
-            raw_response = response.text
-            result = self._parse_cle_response(raw_response, task)
-            result.raw_response = raw_response
-            result.model_used = cle_config['model']
-            result.success = True
-            return result
-        except Exception as e:
-            if "quota" in str(e).lower() or "limit" in str(e).lower():
-                self.rate_limited_cles[cle_config['name']] = True
-            return CLEResult(
-                success=False,
-                files={},
-                explanation="",
-                dependencies=[],
-                raw_response="",
-                model_used=cle_config['model'],
-                error=str(e)
-            )
-
-    def _execute_mistral(self, cle_config: Dict, prompt: str, task: Task) -> CLEResult:
-        """Execute via Mistral API"""
-        try:
-            if not self.mistral_client:
-                raise ValueError("Mistral client not initialized")
-            
-            response = self.mistral_client.chat.complete(
-                model=cle_config['model'],
-                messages=[{"role": "user", "content": prompt}]
-            )
-            raw_response = response.choices[0].message.content
-            result = self._parse_cle_response(raw_response, task)
-            result.raw_response = raw_response
-            result.model_used = cle_config['model']
-            result.success = True
-            return result
-        except Exception as e:
-            if "rate" in str(e).lower() or "limit" in str(e).lower():
-                self.rate_limited_cles[cle_config['name']] = True
-            return CLEResult(
-                success=False,
-                files={},
-                explanation="",
-                dependencies=[],
-                raw_response="",
-                model_used=cle_config['model'],
-                error=str(e)
-            )
-
-    def _parse_cle_response(self, response_text: str, task: Task) -> CLEResult:
-        """
-        Parse CLE response to extract code, explanations, dependencies
-        Looks for code blocks in markdown format
-        """
-        result = CLEResult(
-            success=False,
-            files={},
-            explanation="",
-            dependencies=[],
-            raw_response="",
-            model_used=""
-        )
+    def _parse_llm_response(self, text: str) -> Tuple[Dict[str, str], str, List[str]]:
+        """Parse LLM response to extract files and explanation"""
+        files = {}
+        explanation = text # Default to full text
+        dependencies = []
         
-        # Extract explanation (text before first code block)
-        first_code_pos = response_text.find("```")
-        if first_code_pos > 0:
-            result.explanation = response_text[:first_code_pos].strip()
-        else:
-            result.explanation = response_text
-            
-        # Extract code blocks
-        pattern = r'```(?:python|file:\s*([^\n]+))?\n(.*?)```'
-        matches = re.findall(pattern, response_text, re.DOTALL)
+        # Regex to find code blocks with filenames
+        # Matches ```python:filename.py ... ``` or ```javascript:/path/to/file.js ... ```
+        pattern = r'```[\w\+\-\.]+:([^\n]+)\n(.*?)```'
+        matches = re.finditer(pattern, text, re.DOTALL)
         
-        for filename_hint, code in matches:
-            # Try to extract filename
-            filename = None
-            
-            # Check filename hint from code fence
-            if filename_hint:
-                filename = filename_hint.strip()
-            else:
-                # Look for "# File: filename.py" in code
-                file_comment = re.search(r'#\s*File:\s*([^\n]+)', code)
-                if file_comment:
-                    filename = file_comment.group(1).strip()
-                else:
-                    # Try to find .py filename mentioned near code
-                    context_start = max(0, response_text.find(code) - 200)
-                    context = response_text[context_start:response_text.find(code)]
-                    py_file = re.search(r'([a-z_]+\.py)', context.lower())
-                    if py_file:
-                        filename = py_file.group(1)
-            
-            if filename:
-                # Clean up code (remove file comment)
-                code = re.sub(r'#\s*File:.*\n', '', code).strip()
-                result.files[filename] = code
-                
-        # Extract dependencies (pip install lines)
-        deps = re.findall(r'pip install ([\w\-]+)', response_text)
-        result.dependencies = list(set(deps))
+        code_blocks_content = []
         
-        return result
+        for match in matches:
+            filename = match.group(1).strip()
+            code = match.group(2)
+            files[filename] = code
+            code_blocks_content.append(match.group(0))
+            
+        # Also try standard ```python ... ``` blocks if specific format not found
+        if not files:
+             pattern_generic = r'```(\w+)\n(.*?)```'
+             matches_generic = re.finditer(pattern_generic, text, re.DOTALL)
+             for i, match in enumerate(matches_generic):
+                 lang = match.group(1)
+                 code = match.group(2)
+                 # Try to find filename in comment
+                 filename_match = re.search(r'#\s*File:\s*([^\n]+)', code)
+                 if filename_match:
+                     filename = filename_match.group(1).strip()
+                     # specific logic for multiple files? 
+                 else:
+                     filename = f"generated_file_{i}.{lang}" if lang != 'bash' else f"script_{i}.sh"
+                 
+                 files[filename] = code
+                 code_blocks_content.append(match.group(0))
+
+        # Try to extract explanation by removing code blocks
+        clean_text = text
+        for block in code_blocks_content:
+            clean_text = clean_text.replace(block, "")
+            
+        explanation = clean_text.strip()
+        
+        return files, explanation, dependencies
 
     def request_qc_review(self, code_files: Dict[str, str], original_cle: str,
                          task: Task) -> List[QCReview]:
@@ -448,7 +462,12 @@ Make sure all code is complete, tested, and follows the naming conventions above
         for reviewer_cle in reviewers:
             try:
                 # Execute review
-                if reviewer_cle['api'] == "anthropic":
+                if reviewer_cle['api'] == "claude_cli":
+                    result = self._execute_claude_cli(reviewer_cle, review_prompt)
+                    if not result.success:
+                        raise Exception(f"Claude CLI execution failed: {result.error}")
+                    review_text = result.raw_response
+                elif reviewer_cle['api'] == "anthropic":
                     response = self.anthropic_client.messages.create(
                         model=reviewer_cle['model'],
                         max_tokens=2048,
@@ -474,6 +493,8 @@ Make sure all code is complete, tested, and follows the naming conventions above
                         messages=[{"role": "user", "content": review_prompt}]
                      )
                      review_text = response.choices[0].message.content
+                else:
+                    raise ValueError(f"Unknown API: {reviewer_cle['api']}")
                 
                 # Parse review
                 review = self._parse_review(review_text, reviewer_cle['name'])

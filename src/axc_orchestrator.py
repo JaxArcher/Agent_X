@@ -65,6 +65,10 @@ class AXCOrchestrator:
         # Initialize planner (Phase 9)
         from src.axc_planner import AXCPlanner
         self.planner = AXCPlanner(config)
+        
+        # Initialize Graph (Phase 2)
+        from src.axc_graph import AXCGraph
+        self.graph = AXCGraph(self.memory_manager, self.cle_coordinator)
 
         self.last_voice_input = None
 
@@ -96,48 +100,44 @@ class AXCOrchestrator:
 
     def process_user_message(self, message: str, source: str = "text") -> str:
         """
-        Process user message and return response
-        Phase 2: Now with memory integration
+        Process user message using LangGraph state machine
+        Phase 2: Full graph integration
         """
 
-        
         if self.is_stopped:
             return "Operations are stopped. Click 'Resume' to continue."
         
         try:
-            # Get relevant context from memory
-            context = self.memory_manager.get_context_for_task(
-                message,
-                self.current_project
-            )
+            # Prepare initial state
+            initial_state = {
+                "messages": [message],
+                "project_context": {},
+                "current_task": message,
+                "iteration_count": 0
+            }
             
-            # Build prompt with context
-            prompt = self._build_prompt_with_context(message, context)
+            # Invoke graph
+            # thread_id is important for checkpointing if we want conversation continuity
+            # For now, we can generate a new one or use a fixed one for the session
+            # Using session-based thread_id
+            config = {"configurable": {"thread_id": "session_1"}}
             
-            # Call Claude
-            response = self.anthropic_client.messages.create(
-                model="claude-sonnet-4-5-20250929",
-                max_tokens=2048,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": prompt
-                    }
-                ]
-            )
+            final_state = self.graph.app.invoke(initial_state, config=config)
             
-            assistant_message = response.content[0].text
-            
-            # Store conversation in memory
-            self.memory_manager.store_conversation(
-                user_msg=message,
-                assistant_msg=assistant_message,
-                metadata={
-                    'project_name': self.current_project,
-                    'cle_used': 'claude_sonnet',
-                    'tokens_used': response.usage.input_tokens + response.usage.output_tokens
-                }
-            )
+            # Extract response
+            # The 'store_memory' node returns 'messages' list with final response
+            response_messages = final_state.get("messages", [])
+            if response_messages:
+                # If messages is list of objects, get content
+                last_msg = response_messages[-1]
+                assistant_message = last_msg if isinstance(last_msg, str) else str(last_msg)
+            else:
+                assistant_message = "Task processed."
+                
+            # If graph produced CLE result, maybe summarize it?
+            if final_state.get("cle_result"):
+                # We can rely on 'store_memory' having formatted the message
+                pass
             
             if self.voice_handler and source == "voice":
                 # Speak response if it came from voice input
@@ -150,10 +150,9 @@ class AXCOrchestrator:
             
             return assistant_message
             
-        except anthropic.RateLimitError:
-            return "Rate limit reached. Please wait a moment and try again."
         except Exception as e:
-            return f"Error: {str(e)}"
+            return f"Error executing graph: {str(e)}"
+
 
     def _build_prompt_with_context(self, message: str, context: dict) -> str:
         """Build prompt including relevant context from memory"""
@@ -554,6 +553,29 @@ class AXCOrchestrator:
         }
         
         for filename, code in files.items():
+            # Sanitize filename to prevent path duplication
+            # 1. Normalize slashes
+            filename = filename.replace('\\', '/')
+            project_path_norm = project_path.replace('\\', '/')
+            
+            # 2. Get relative path if filename implies full path inside project
+            # Identify if filename starts with common path markers
+            if 'data/axc_projects/' in filename:
+                # Strip up to the project folder name if possible
+                # But safer to just take basename if we are unsure?
+                # Let's try to remove the project_path prefix if it exists in the filename
+                # Need to handle relative components
+                
+                # Check if the filename contains the project folder name (basename of project_path)
+                proj_dirname = os.path.basename(project_path_norm)
+                if f"/{proj_dirname}/" in filename:
+                    # Strip everything up to project name
+                    filename = filename.split(f"/{proj_dirname}/")[-1]
+                elif filename.startswith("data/axc_projects/"):
+                     # Just strip "data/axc_projects/<anything>/" -> keep filename?
+                     # Heuristic: verify if it looks like a path we already are in
+                     pass
+            
             filepath = os.path.join(project_path, filename)
             
             result = self.pc_controller.execute_file_operation(

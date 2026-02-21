@@ -83,7 +83,7 @@ Thumbs.db
             repo.index.add(['.gitignore'])
             repo.index.commit(f"chore: Initialize {project_name} project")
             
-            print(f"✓ Git repository initialized: {project_path}")
+            print(f"[OK] Git repository initialized: {project_path}")
             return True
             
         except Exception as e:
@@ -137,7 +137,7 @@ Thumbs.db
             commit = repo.index.commit(commit_msg)
             commit_hash = commit.hexsha[:7]
             
-            print(f"✓ Auto-committed: {commit_hash} - {description}")
+            print(f"[OK] Auto-committed: {commit_hash} - {description}")
             return commit_hash
             
         except GitCommandError as e:
@@ -199,11 +199,11 @@ Thumbs.db
             if commit_hash:
                 # Rollback to specific commit
                 repo.git.reset('--hard', commit_hash)
-                print(f"✓ Rolled back to commit: {commit_hash}")
+                print(f"[OK] Rolled back to commit: {commit_hash}")
             else:
                 # Rollback to previous commit
                 repo.git.reset('--hard', 'HEAD~1')
-                print("✓ Rolled back to previous commit")
+                print("[OK] Rolled back to previous commit")
             
             return True
             
@@ -271,7 +271,7 @@ Thumbs.db
             # But the requirement says "GitHub connection works"
             origin.push(refspec='main:main')
             
-            print(f"✓ Connected to GitHub: {github_repo_url}")
+            print(f"[OK] Connected to GitHub: {github_repo_url}")
             return True
             
         except Exception as e:
@@ -305,3 +305,49 @@ Thumbs.db
         except Exception as e:
             print(f"Error getting repo status: {e}")
             return {}
+
+    def create_branch(self, project_path: str, branch_name: str) -> bool:
+        """Create a new branch"""
+        try:
+            repo = git.Repo(project_path)
+            current = repo.create_head(branch_name)
+            print(f"[OK] Created branch: {branch_name}")
+            return True
+        except Exception as e:
+            print(f"Error creating branch: {e}")
+            return False
+
+    def checkout_branch(self, project_path: str, branch_name: str) -> bool:
+        """Checkout a branch"""
+        try:
+            repo = git.Repo(project_path)
+            repo.git.checkout(branch_name)
+            print(f"[OK] Switched to branch: {branch_name}")
+            return True
+        except Exception as e:
+            print(f"Error checking out branch: {e}")
+            return False
+            
+    def push_changes(self, project_path: str, remote_name: str = 'origin', branch_name: str = 'main') -> bool:
+        """Push changes to remote"""
+        try:
+            repo = git.Repo(project_path)
+            remote = repo.remote(name=remote_name)
+            remote.push(refspec=f'{branch_name}:{branch_name}')
+            print(f"[OK] Pushed to {remote_name}/{branch_name}")
+            return True
+        except Exception as e:
+            print(f"Error pushing changes: {e}")
+            return False
+            
+    def pull_changes(self, project_path: str, remote_name: str = 'origin', branch_name: str = 'main') -> bool:
+        """Pull changes from remote"""
+        try:
+            repo = git.Repo(project_path)
+            remote = repo.remote(name=remote_name)
+            remote.pull(branch_name)
+            print(f"[OK] Pulled from {remote_name}/{branch_name}")
+            return True
+        except Exception as e:
+            print(f"Error pulling changes: {e}")
+            return False

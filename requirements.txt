@@ -18,7 +18,7 @@ gitpython>=3.1.0
 
 # Voice (Phase 6)
 pyaudio>=0.2.14
-audioop-lts>=0.2.1
+# audioop-lts>=0.2.1
 
 # Testing (Phase 8)
 pytest>=7.4.0

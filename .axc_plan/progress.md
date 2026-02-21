@@ -47,10 +47,24 @@
 - [x] Created main.py
 - **Completion Time:** 2026-02-08T23:00:00-08:00
 
-## Files Created
+### Phase 2: Memory System
+- [x] Fixed `test_memory.py` failure (Added `delete_project` for cleanup)
+- [x] Verified Memory System basic functionality (ChromaDB + SQLite)
+- [x] Implemented LangGraph State Machine (`src/axc_graph.py`, `src/axc_state.py`)
+- [x] Integrated graph into `AXCOrchestrator`
+- [x] Verified graph flow with `test_graph.py`
+- **Completion Time:** 2026-02-11T15:00:00-08:00
 
-| File | Purpose | Phase |
-|------|---------|-------|
+### Phase 5: Git Integration
+- [x] Enhanced `AXCGitManager` with branch support and remote push/pull
+- [x] Verified auto-commit, rollback, and branching with `test_git.py`
+- **Completion Time:** 2026-02-11T16:45:00-08:00
+
+### Phase 6: Voice Interface
+- [x] Verified `AXCVoiceHandler` implementation with OpenAI TTS/STT
+- [x] Verified Smart Filtering logic (prevents speaking code)
+- [x] Verified wiring in `main.py` and GUI controls
+- **Completion Time:** 2026-02-11T17:00:00-08:00
 | .axc_plan/task_plan.md | Build roadmap | 0 |
 | .axc_plan/findings.md | Research & decisions | 0 |
 | .axc_plan/progress.md | Session log | 0 |

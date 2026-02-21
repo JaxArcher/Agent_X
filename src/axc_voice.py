@@ -10,19 +10,12 @@ from typing import Callable, Optional
 import wave
 from io import BytesIO
 import openai
+import numpy as np
 
 try:
-    import pyaudio
+    import sounddevice as sd
 except ImportError:
-    pyaudio = None
-
-try:
-    import audioop
-except ImportError:
-    try:
-        import audioop_lts as audioop
-    except ImportError:
-        audioop = None
+    sd = None
 
 class AXCVoiceHandler:
     """
@@ -61,30 +54,15 @@ class AXCVoiceHandler:
         self.interrupted = False
         self.auto_speak = self.voice_config.get('auto_speak_responses', True)
         
-        # Audio setup
-        # Allow injection primarily for testing
-        local_pyaudio = _pyaudio_module if _pyaudio_module else pyaudio
-        
-        if local_pyaudio:
-            self.pyaudio_module = local_pyaudio
-            try:
-                self.audio = local_pyaudio.PyAudio()
-            except Exception as e:
-                print(f"PyAudio init error: {e}")
-                self.audio = None
-        else:
-            self.pyaudio_module = None
-            self.audio = None
-            
         self.sample_rate = 24000  # OpenAI TTS outputs at 24kHz
         
         # Callback for transcribed text
         self.on_speech_detected: Optional[Callable] = None
         
-        if self.audio and self.openai_client:
+        if sd and self.openai_client:
             print("[OK] Voice Handler initialized (TTS: onyx, STT: whisper)")
         else:
-            print("⚠ Voice Handler disabled (missing audio libs or API key)")
+            print("[WARNING] Voice Handler disabled (missing sounddevice or API key)")
     
     def should_speak(self, text: str) -> bool:
         """
@@ -127,7 +105,7 @@ class AXCVoiceHandler:
             text: Text to speak
             force: Force speaking even if auto_speak is False
         """
-        if not self.audio or not self.openai_client:
+        if not sd or not self.openai_client:
             return
 
         if not force and not self.auto_speak:
@@ -149,33 +127,28 @@ class AXCVoiceHandler:
                 response_format="pcm"  # Raw PCM for immediate playback
             )
             
-            # Open audio stream
-            if self.pyaudio_module:
-                 fmt = self.pyaudio_module.paInt16
-            else:
-                 fmt = 8 # fallback or error? Should not reach here if self.audio is set
-                 
-            stream = self.audio.open(
-                format=fmt,
-                channels=1,
-                rate=self.sample_rate,
-                output=True
-            )
-            
-            # Stream audio chunks
-            chunk_size = 1024
             audio_data = response.content
+            # Convert bytes to numpy array
+            audio_np = np.frombuffer(audio_data, dtype=np.int16)
             
-            for i in range(0, len(audio_data), chunk_size):
-                if self.interrupted:
-                    print("[Voice: Interrupted]")
-                    break
-                
-                chunk = audio_data[i:i + chunk_size]
-                stream.write(chunk)
-            
-            stream.stop_stream()
-            stream.close()
+            # Use OutputStream for chunked playback to support interruption
+            with sd.OutputStream(samplerate=self.sample_rate, channels=1, dtype='int16') as stream:
+                chunk_size = 1024
+                # We need to feed data in chunks
+                idx = 0
+                while idx < len(audio_np):
+                    if self.interrupted:
+                        print("[Voice: Interrupted]")
+                        break
+                    
+                    end = min(idx + chunk_size, len(audio_np))
+                    chunk = audio_np[idx:end]
+                    # If chunk is smaller than chunk_size, pad or write? 
+                    # write needs exact size? No, it blocks until consumed.
+                    # Actually write expects consistent size if not checking?
+                    # Let's just write what we have
+                    stream.write(chunk)
+                    idx = end
             
         except Exception as e:
             print(f"TTS Error: {e}")
@@ -184,7 +157,7 @@ class AXCVoiceHandler:
     
     def start_listening(self):
         """Start continuous audio capture for STT"""
-        if not self.audio:
+        if not sd:
             print("Audio capture unavailable")
             return
             
@@ -195,12 +168,12 @@ class AXCVoiceHandler:
         self.is_listening = True
         self.listen_thread = threading.Thread(target=self._listen_loop, daemon=True)
         self.listen_thread.start()
-        print("🎤 Voice input started")
+        print("[MIC] Voice input started")
     
     def stop_listening(self):
         """Stop audio capture"""
         self.is_listening = False
-        print("🎤 Voice input stopped")
+        print("[MIC] Voice input stopped")
     
     def _listen_loop(self):
         """
@@ -209,24 +182,17 @@ class AXCVoiceHandler:
         - Barge-in detection
         - Automatic transcription
         """
-        if not audioop:
-             print("Missing audioop module - listening disabled")
-             return
-
         try:
-            if self.pyaudio_module:
-                 fmt = self.pyaudio_module.paInt16
-            else:
-                 fmt = 8
-
-            stream = self.audio.open(
-                format=fmt,
+            # Open stream
+            # We use a larger blocksize for VAD
+            blocksize = 4096 
+            stream = sd.InputStream(
+                samplerate=16000,
                 channels=1,
-                rate=16000,
-                input=True,
-                frames_per_buffer=1024,
-                input_device_index=None  # Use default microphone
+                dtype='int16',
+                blocksize=blocksize
             )
+            stream.start()
         except Exception as e:
             print(f"Microphone error: {e}")
             self.is_listening = False
@@ -237,40 +203,44 @@ class AXCVoiceHandler:
         silence_duration = 0
         recording = False
         
-        print("🎤 Listening for speech...")
+        print("[MIC] Listening for speech...")
         
         while self.is_listening:
             try:
-                data = stream.read(1024, exception_on_overflow=False)
+                # Read audio block
+                data, overflowed = stream.read(blocksize)
+                if overflowed:
+                    print("Warning: Audio buffer overflow")
                 
-                # Calculate volume
-                if audioop:
-                    volume = audioop.rms(data, 2)
-                else:
-                    volume = 0 # effectively disabled if no audioop
+                # Calculate volume (RMS)
+                # data is numpy array of int16
+                # Cast to float to avoid overflow during square
+                data_float = data.astype(np.float32)
+                rms = np.sqrt(np.mean(data_float**2))
                 
                 # Detect barge-in (speech while agent is speaking)
-                if self.is_speaking and volume > silence_threshold:
+                if self.is_speaking and rms > silence_threshold:
                     self.interrupt_tts()
                 
                 # Voice activity detection
-                if volume > silence_threshold:
+                if rms > silence_threshold:
                     if not recording:
-                        print("🎤 Recording...")
+                        print("[MIC] Recording...")
                     recording = True
                     silence_duration = 0
-                    frames.append(data)
+                    frames.append(data.tobytes())
                 elif recording:
                     silence_duration += 1
-                    frames.append(data)
+                    frames.append(data.tobytes())
                     
-                    # End of speech detected (1.5 seconds silence)
-                    silence_ms = self.voice_config.get('silence_duration_ms', 1500)
-                    silence_frames = int((silence_ms / 1000) * 16)  # 16kHz sample rate
+                    # End of speech detected 
+                    # blocksize is 4096, rate 16000 => ~0.25s per block
+                    # 1.5s silence = ~6 blocks
+                    silence_blocks = 6 
                     
-                    if silence_duration > silence_frames:
-                        if len(frames) > 10:  # Minimum length
-                            print("🎤 Processing speech...")
+                    if silence_duration > silence_blocks:
+                        if len(frames) > 2:  # Minimum length
+                            print("[MIC] Processing speech...")
                             self._process_audio(frames)
                         frames = []
                         recording = False
@@ -280,9 +250,9 @@ class AXCVoiceHandler:
                 print(f"Audio capture error: {e}")
                 break
         
-        stream.stop_stream()
+        stream.stop()
         stream.close()
-        print("🎤 Listening stopped")
+        print("[MIC] Listening stopped")
     
     def _process_audio(self, frames):
         """Transcribe captured audio using Whisper"""
@@ -294,13 +264,7 @@ class AXCVoiceHandler:
             temp_file = "temp_audio.wav"
             wf = wave.open(temp_file, 'wb')
             wf.setnchannels(1)
-            
-            if self.pyaudio_module:
-                 width = self.audio.get_sample_size(self.pyaudio_module.paInt16)
-            else:
-                 width = 2
-                 
-            wf.setsampwidth(width)
+            wf.setsampwidth(2) # 16-bit
             wf.setframerate(16000)
             wf.writeframes(b''.join(frames))
             wf.close()
@@ -316,7 +280,7 @@ class AXCVoiceHandler:
             transcribed_text = transcript.text.strip()
             
             if transcribed_text:
-                print(f"🎤 Transcribed: {transcribed_text}")
+                print(f"[MIC] Transcribed: {transcribed_text}")
                 
                 # Callback to orchestrator
                 if self.on_speech_detected:

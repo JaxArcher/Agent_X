@@ -38,6 +38,9 @@ class TestProjectManagement(unittest.TestCase):
             "llm": {
                 "primary_model": "claude-3-sonnet"
             },
+            "cle": {
+                "config_path": "config/axc_config_cle_pool.json"
+            },
             "git": {
                 "auto_commit": False
             },
@@ -127,10 +130,10 @@ class TestProjectManagement(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(path, ".git")), ".git missing")
             
             # Test Switching
-            self.assertTrue(self.orchestrator.switch_project(name))
+            self.assertTrue(self.orchestrator.change_project(name))
             self.assertEqual(self.orchestrator.current_project, name)
             
-            self.assertFalse(self.orchestrator.switch_project("Non Existent"))
+            self.assertFalse(self.orchestrator.change_project("Non Existent"))
             
         except Exception:
             import traceback

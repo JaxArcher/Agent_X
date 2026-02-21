@@ -4,6 +4,12 @@ Agent X Coder - Main Entry Point
 
 import json
 import sys
+import os
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
+
 from src.axc_gui import AXCGui
 from src.axc_orchestrator import AXCOrchestrator
 
@@ -22,16 +28,16 @@ def load_config():
 def main():
     """Initialize and run Agent X Coder"""
     
-    print("🚀 Starting Agent X Coder...")
+    print(">> Starting Agent X Coder...")
     
     # Load configuration
     config = load_config()
-    print(f"✓ Configuration loaded")
+    print(f"[OK] Configuration loaded")
     
     # Initialize orchestrator
     try:
         orchestrator = AXCOrchestrator(config)
-        print(f"✓ Orchestrator initialized")
+        print(f"[OK] Orchestrator initialized")
     except ValueError as e:
         print(f"Error: {e}")
         print("\nPlease create .env file with your API keys:")
@@ -41,7 +47,7 @@ def main():
     
     # Initialize GUI
     gui = AXCGui(config)
-    print(f"✓ GUI initialized")
+    print(f"[OK] GUI initialized")
     
     # Connect orchestrator to GUI
     # Connect orchestrator to GUI
@@ -66,7 +72,7 @@ def main():
     if config.get('voice', {}).get('enabled', False):
         # Connect voice callbacks
         gui.on_mic_toggle = lambda: handle_mic_toggle(orchestrator, gui)
-        print("✓ Voice interface enabled")
+        print("[OK] Voice interface enabled")
         
         if orchestrator.voice_handler:
             # Use tkinter after method to run callback in main thread
@@ -74,7 +80,7 @@ def main():
                 0, lambda: handle_message(text, orchestrator, gui, source="voice")
             )
     
-    print(f"✓ Agent X Coder ready!")
+    print(f"[OK] Agent X Coder ready!")
     print(f"\nGUI is now running. Close window to exit.")
     
     # Run GUI (blocking)
